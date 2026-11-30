@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ffffff">
+    <title>Valerianich</title>
+
+    <link rel="stylesheet" href="/static/css/chat.css">
+    <script src="/static/js/chat.js" defer></script>
+</head>
+
+<body>
+    <main class="messenger">
+
+        <!-- Боковая панель -->
+        <aside class="sidebar">
+
+            <header class="sidebar-header">
+                <h1 class="logo">Valerianich</h1>
+
+                <button class="new-chat-button" type="button">
+                    Новый чат
+                </button>
+            </header>
+
+            <div class="search-container">
+                <input type="search" id="search" placeholder="Поиск" autocomplete="off">
+            </div>
+
+            <section class="conversation-list">
+
+                <button class="conversation-item active" type="button" data-user-id="1">
+                    <div class="avatar">А</div>
+
+                    <div class="conversation-info">
+                        <div class="conversation-top">
+                            <span class="conversation-name">Александра</span>
+                            <time>14:32</time>
+                        </div>
+
+                        <p class="last-message">
+                            Хорошо, договорились!
+                        </p>
+                    </div>
+                </button>
+
+                <button class="conversation-item" type="button" data-user-id="2">
+                    <div class="avatar">И</div>
+
+                    <div class="conversation-info">
+                        <div class="conversation-top">
+                            <span class="conversation-name">Иван</span>
+                            <time>Вчера</time>
+                        </div>
+
+                        <p class="last-message">Я звонил</p>
+                    </div>
+                </button>
+
+            </section>
+        </aside>
+
+        <!-- Модальное окно нового чата -->
+        <div class="modal-overlay" id="new-chat-modal">
+            <div class="modal">
+
+                <div class="modal-header">
+                    <h2>Новый чат</h2>
+
+                    <button class="modal-close" id="close-new-chat" type="button" aria-label="Закрыть">
+                        &times;
+                    </button>
+                </div>
+
+                <div class="modal-search">
+                    <input type="search" id="user-search" placeholder="Поиск пользователей" autocomplete="off">
+                </div>
+
+                <div class="user-list" id="user-list">
+
+                    <button class="user-item" type="button" data-user-id="1">
+                        <div class="avatar">А</div>
+                        <span>Александра</span>
+                    </button>
+
+                    <button class="user-item" type="button" data-user-id="2">
+                        <div class="avatar">И</div>
+                        <span>Иван</span>
+                    </button>
+
+                    <button class="user-item" type="button" data-user-id="3">
+                        <div class="avatar">С</div>
+                        <span>Сергей</span>
+                    </button>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Область переписки -->
+        <section class="chat">
+
+            <header class="chat-header">
+                <div class="avatar" id="chat-avatar">А</div>
+
+                <div class="chat-user-info">
+                    <h2 id="chat-user-name">Александра</h2>
+                    <span id="chat-user-status">В сети</span>
+                </div>
+            </header>
+
+            <div class="messages">
+
+                <div class="message received">
+                    <div class="message-content">
+                        <p>Привет! Как дела?</p>
+                        <time>14:30</time>
+                    </div>
+                </div>
+
+                <div class="message sent">
+                    <div class="message-content">
+                        <p>Привет! Всё хорошо, спасибо 😊</p>
+                        <time>14:31</time>
+                    </div>
+                </div>
+
+                <div class="message received">
+                    <div class="message-content">
+                        <p>Хорошо, договорились!</p>
+                        <time>14:32</time>
+                    </div>
+                </div>
+
+            </div>
+
+            <form class="message-form" id="message-form">
+                <input type="text" id="message-input" placeholder="Написать сообщение..." autocomplete="off">
+
+                <button type="submit">Отправить</button>
+            </form>
+
+        </section>
+
+    </main>
+</body>
+
+</html>
