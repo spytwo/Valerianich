@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.auth import router as auth_router
+from app.api.messages import router as messages_router
 from app.api.users import router as users_router
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -28,6 +29,7 @@ app.add_middleware(
 
 app.include_router(users_router)
 app.include_router(auth_router)
+app.include_router(messages_router)
 
 app.mount(
     "/static",
@@ -37,7 +39,10 @@ app.mount(
 
 
 @app.get("/", include_in_schema=False)
-async def root():
+async def root(request: Request):
+    if request.session.get("user_id"):
+        return RedirectResponse(url="/chat", status_code=303)
+
     return FileResponse(BASE_DIR / "templates" / "index.html")
 
 
