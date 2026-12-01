@@ -67,7 +67,12 @@ function updateConversationPreview(messages) {
         return;
     }
 
-    preview.textContent = lastMessage.text;
+    const sender =
+        lastMessage.sender_id === currentUser.id
+            ? "Вы"
+            : otherUser.display_name;
+
+    preview.textContent = `${sender}: ${lastMessage.text}`;
 
     time.textContent = new Date(
         lastMessage.created_at,
