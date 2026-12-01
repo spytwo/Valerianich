@@ -1,3 +1,6 @@
+let currentUser = null;
+let otherUser = null;
+
 const messageForm = document.querySelector("#message-form");
 const messageInput = document.querySelector("#message-input");
 const messagesContainer = document.querySelector(".messages");
@@ -5,121 +8,20 @@ const messagesContainer = document.querySelector(".messages");
 const chatAvatar = document.querySelector("#chat-avatar");
 const chatUserName = document.querySelector("#chat-user-name");
 const chatUserStatus = document.querySelector("#chat-user-status");
+
 const conversationList = document.querySelector(".conversation-list");
 
-const newChatButton = document.querySelector(".new-chat-button");
-const newChatModal = document.querySelector("#new-chat-modal");
-const closeNewChatButton = document.querySelector("#close-new-chat");
-const userList = document.querySelector("#user-list");
 
-// Тестовые данные пользователей и диалогов
-
-const conversations = {
-    1: {
-        userId: 1,
-        name: "Александра",
-        avatar: "А",
-        status: "В сети",
-        messages: [
-            {
-                text: "Привет! Как дела?",
-                time: "14:30",
-                type: "received",
-            },
-            {
-                text: "Привет! Всё хорошо, спасибо 😊",
-                time: "14:31",
-                type: "sent",
-            },
-            {
-                text: "Хорошо, договорились!",
-                time: "14:32",
-                type: "received",
-            },
-        ],
-    },
-    2: {
-        userId: 2,
-        name: "Иван",
-        avatar: "И",
-        status: "Не в сети",
-        messages: [
-            {
-                text: "Я звонил",
-                time: "Вчера",
-                type: "received",
-            },
-        ],
-    },
-    3: {
-        userId: 3,
-        name: "Сергей",
-        avatar: "С",
-        status: "Не в сети",
-        messages: [],
-    },
-};
-
-// Текущий открытый диалог
-
-let activeConversationId = 1;
-
-// Получение текущего времени
-
-function getCurrentTime() {
-    return new Date().toLocaleTimeString("ru-RU", {
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-}
-
-// Отображение сообщений
-
-function renderMessages(messages) {
-    messagesContainer.replaceChildren();
-
-    messages.forEach((messageData) => {
-        const message = document.createElement("div");
-        message.classList.add("message", messageData.type);
-
-        const messageText = document.createElement("p");
-        messageText.textContent = messageData.text;
-
-        const messageTime = document.createElement("time");
-        messageTime.textContent = messageData.time;
-
-        message.append(messageText, messageTime);
-        messagesContainer.append(message);
-    });
-
-    messagesContainer.scrollTop = messagesContainer.scrollHeight;
-}
-
-// Создание элемента диалога в боковой панели
-
-function addConversationToSidebar(userId) {
-    const conversation = conversations[userId];
-
-    if (!conversation) {
-        return;
-    }
-
-    const existingItem = conversationList.querySelector(
-        `[data-user-id="${userId}"]`,
-    );
-
-    if (existingItem) {
-        return;
-    }
+function renderConversation() {
+    conversationList.replaceChildren();
 
     const item = document.createElement("button");
-    item.classList.add("conversation-item");
+    item.classList.add("conversation-item", "active");
     item.type = "button";
-    item.dataset.userId = userId;
 
     const avatar = document.createElement("div");
     avatar.classList.add("avatar");
-    avatar.textContent = conversation.avatar;
+    avatar.textContent = otherUser.display_name.charAt(0).toUpperCase();
 
     const info = document.createElement("div");
     info.classList.add("conversation-info");
@@ -129,7 +31,7 @@ function addConversationToSidebar(userId) {
 
     const name = document.createElement("span");
     name.classList.add("conversation-name");
-    name.textContent = conversation.name;
+    name.textContent = otherUser.display_name;
 
     const time = document.createElement("time");
 
@@ -142,63 +44,125 @@ function addConversationToSidebar(userId) {
     item.append(avatar, info);
 
     conversationList.append(item);
+
+    chatAvatar.textContent = avatar.textContent;
+    chatUserName.textContent = otherUser.display_name;
+    chatUserStatus.textContent = "";
 }
 
-// Обновление последнего сообщения в списке диалогов
 
-function updateConversationPreview(userId) {
-    const conversation = conversations[userId];
+function updateConversationPreview(messages) {
+    const lastMessage = messages.at(-1);
 
-    const item = conversationList.querySelector(
-        `[data-user-id="${userId}"]`,
-    );
+    const preview = conversationList.querySelector(".last-message");
+    const time = conversationList.querySelector(".conversation-top time");
 
-    if (!conversation || !item) {
+    if (!preview || !time) {
         return;
     }
 
-    const lastMessage = conversation.messages.at(-1);
-
-    const preview = item.querySelector(".last-message");
-    const time = item.querySelector(".conversation-top time");
-
-    preview.textContent = lastMessage
-        ? lastMessage.text
-        : "Нет сообщений";
-
-    time.textContent = lastMessage
-        ? lastMessage.time
-        : "";
-}
-
-// Открытие диалога
-
-function openConversation(userId) {
-    const conversation = conversations[userId];
-
-    if (!conversation) {
+    if (!lastMessage) {
+        preview.textContent = "Нет сообщений";
+        time.textContent = "";
         return;
     }
 
-    activeConversationId = userId;
+    preview.textContent = lastMessage.text;
 
-    chatAvatar.textContent = conversation.avatar;
-    chatUserName.textContent = conversation.name;
-    chatUserStatus.textContent = conversation.status;
-
-    renderMessages(conversation.messages);
-
-    document.querySelectorAll(".conversation-item").forEach((item) => {
-        item.classList.toggle(
-            "active",
-            Number(item.dataset.userId) === userId,
-        );
+    time.textContent = new Date(
+        lastMessage.created_at,
+    ).toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
     });
 }
 
-// Отправка сообщения
 
-messageForm.addEventListener("submit", (event) => {
+function renderMessages(messages) {
+    messagesContainer.replaceChildren();
+
+    messages.forEach((messageData) => {
+        const message = document.createElement("div");
+
+        const messageType =
+            messageData.sender_id === currentUser.id ? "sent" : "received";
+
+        message.classList.add("message", messageType);
+
+        const messageText = document.createElement("p");
+        messageText.textContent = messageData.text;
+
+        const messageTime = document.createElement("time");
+        messageTime.textContent = new Date(
+            messageData.created_at,
+        ).toLocaleTimeString("ru-RU", {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+
+        message.append(messageText, messageTime);
+        messagesContainer.append(message);
+    });
+
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+    updateConversationPreview(messages);
+}
+
+
+async function loadMessages() {
+    const response = await fetch("/api/messages/");
+
+    if (!response.ok) {
+        throw new Error("Failed to load messages");
+    }
+
+    const messages = await response.json();
+
+    renderMessages(messages);
+}
+
+
+async function loadCurrentUser() {
+    try {
+        const response = await fetch("/api/auth/me");
+
+        if (!response.ok) {
+            window.location.href = "/";
+            return;
+        }
+
+        currentUser = await response.json();
+
+        await loadOtherUser();
+        await loadMessages();
+    } catch (error) {
+        console.error("Application loading error:", error);
+        alert("Unable to load the chat");
+    }
+}
+
+
+async function loadOtherUser() {
+    const response = await fetch("/api/users/");
+
+    if (!response.ok) {
+        throw new Error("Failed to load users");
+    }
+
+    const users = await response.json();
+
+    otherUser = users.find((user) => user.id !== currentUser.id);
+
+    if (!otherUser) {
+        throw new Error("Conversation partner not found");
+    }
+
+    renderConversation();
+}
+
+
+messageForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const text = messageInput.value.trim();
@@ -207,78 +171,41 @@ messageForm.addEventListener("submit", (event) => {
         return;
     }
 
-    const conversation = conversations[activeConversationId];
+    try {
+        const response = await fetch("/api/messages/", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ text }),
+        });
 
-    if (!conversation) {
-        return;
-    }
+        if (!response.ok) {
+            throw new Error("Failed to send message");
+        }
 
-    conversation.messages.push({
-        text,
-        time: getCurrentTime(),
-        type: "sent",
-    });
+        await response.json();
 
-    renderMessages(conversation.messages);
-    updateConversationPreview(activeConversationId);
+        messageInput.value = "";
 
-    messageInput.value = "";
-});
-
-// Переключение диалогов
-
-conversationList.addEventListener("click", (event) => {
-    const item = event.target.closest(".conversation-item");
-
-    if (!item || !conversationList.contains(item)) {
-        return;
-    }
-
-    const userId = Number(item.dataset.userId);
-
-    openConversation(userId);
-});
-
-// Открытие модального окна
-
-function openNewChatModal() {
-    newChatModal.classList.add("open");
-}
-
-newChatButton.addEventListener("click", openNewChatModal);
-
-// Закрытие модального окна
-
-function closeNewChatModal() {
-    newChatModal.classList.remove("open");
-}
-
-closeNewChatButton.addEventListener("click", closeNewChatModal);
-
-// Закрытие при клике на затемнённый фон
-
-newChatModal.addEventListener("click", (event) => {
-    if (event.target === newChatModal) {
-        closeNewChatModal();
+        await loadMessages();
+    } catch (error) {
+        console.error("Message sending error:", error);
+        alert("Unable to send message");
     }
 });
 
-// Выбор пользователя
 
-userList.addEventListener("click", (event) => {
-    const item = event.target.closest(".user-item");
+loadCurrentUser();
 
-    if (!item || !userList.contains(item)) {
+setInterval(async () => {
+    if (!currentUser) {
         return;
     }
 
-    const userId = Number(item.dataset.userId);
-
-    if (!conversations[userId]) {
-        return;
+    try {
+        await loadMessages();
+    } catch (error) {
+        console.error("Messages polling error:", error);
     }
-
-    addConversationToSidebar(userId);
-    openConversation(userId);
-    closeNewChatModal();
-});
+}, 3000);
