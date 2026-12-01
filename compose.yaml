@@ -3,6 +3,8 @@ services:
     build: .
     container_name: valerianich
     working_dir: /app
+    env_file:
+      - .env
     volumes:
       - .:/app
     ports:
