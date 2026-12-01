@@ -1,4 +1,3 @@
-
 const messageForm = document.querySelector("#message-form");
 const messageInput = document.querySelector("#message-input");
 const messagesContainer = document.querySelector(".messages");
@@ -11,7 +10,6 @@ const conversationList = document.querySelector(".conversation-list");
 const newChatButton = document.querySelector(".new-chat-button");
 const newChatModal = document.querySelector("#new-chat-modal");
 const closeNewChatButton = document.querySelector("#close-new-chat");
-const userSearch = document.querySelector("#user-search");
 const userList = document.querySelector("#user-list");
 
 // Тестовые данные пользователей и диалогов
@@ -244,14 +242,7 @@ conversationList.addEventListener("click", (event) => {
 // Открытие модального окна
 
 function openNewChatModal() {
-    userSearch.value = "";
-
-    userList.querySelectorAll(".user-item").forEach((item) => {
-        item.hidden = false;
-    });
-
     newChatModal.classList.add("open");
-    userSearch.focus();
 }
 
 newChatButton.addEventListener("click", openNewChatModal);
@@ -270,18 +261,6 @@ newChatModal.addEventListener("click", (event) => {
     if (event.target === newChatModal) {
         closeNewChatModal();
     }
-});
-
-// Поиск пользователей
-
-userSearch.addEventListener("input", () => {
-    const searchText = userSearch.value.trim().toLowerCase();
-
-    userList.querySelectorAll(".user-item").forEach((item) => {
-        const userName = item.querySelector("span").textContent;
-
-        item.hidden = !userName.toLowerCase().includes(searchText);
-    });
 });
 
 // Выбор пользователя
