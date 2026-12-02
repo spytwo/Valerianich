@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -8,6 +10,8 @@ from app.models.conversation_member import ConversationMember
 from app.models.message import Message
 from app.models.user import User
 from app.schemas.message import MessageCreate, MessageRead
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["websocket"])
 
@@ -30,34 +34,37 @@ async def websocket_endpoint(
         await websocket.close(code=1008)
         return
 
+    statement = select(ConversationMember.conversation_id).where(
+        ConversationMember.user_id == user.id
+    )
+
+    conversation_id = await db.scalar(statement)
+
+    if conversation_id is None:
+        await websocket.close(code=1008)
+        return
+
+    statement = select(ConversationMember.user_id).where(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id != user.id,
+    )
+
+    other_user_id = await db.scalar(statement)
+
+    if other_user_id is None:
+        await websocket.close(code=1008)
+        return
+
     await manager.connect(user.id, websocket)
 
+    logger.info("WebSocket connected: user_id=%s", user.id)
+
     try:
-        statement = select(ConversationMember.conversation_id).where(
-            ConversationMember.user_id == user.id
-        )
-
-        conversation_id = await db.scalar(statement)
-
-        if conversation_id is None:
-            await websocket.close(code=1008)
-            return
-
-        statement = select(ConversationMember.user_id).where(
-            ConversationMember.conversation_id == conversation_id,
-            ConversationMember.user_id != user.id,
-        )
-
-        other_user_id = await db.scalar(statement)
-
-        if other_user_id is None:
-            await websocket.close(code=1008)
-            return
-
         while True:
             try:
-                payload = MessageCreate.model_validate(await websocket.receive_json())
-            except ValidationError:
+                data = await websocket.receive_json()
+                payload = MessageCreate.model_validate(data)
+            except (ValidationError, ValueError):
                 await websocket.send_json(
                     {
                         "type": "error",
@@ -66,7 +73,6 @@ async def websocket_endpoint(
                 )
                 continue
 
-            print(f"WebSocket received from user {user.id}: {payload.text}")
             message = Message(
                 conversation_id=conversation_id,
                 sender_id=user.id,
@@ -79,11 +85,12 @@ async def websocket_endpoint(
             await db.refresh(message)
 
             message_data = MessageRead.model_validate(message).model_dump(mode="json")
+
             await manager.send_personal_message(message_data, other_user_id)
             await manager.send_personal_message(message_data, user.id)
 
     except WebSocketDisconnect:
-        print(f"WebSocket disconnected: user {user.id}")
+        logger.info("WebSocket disconnected: user_id=%s", user.id)
 
     finally:
         manager.disconnect(user.id, websocket)

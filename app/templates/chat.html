@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 
@@ -5,6 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#ffffff">
+
     <title>Valerianich</title>
 
     <link rel="stylesheet" href="/static/css/chat.css">
@@ -12,47 +14,79 @@
 </head>
 
 <body>
+
     <main class="messenger">
 
-        <aside class="sidebar">
+        <aside class="sidebar" aria-label="Боковая панель">
 
             <header class="sidebar-header">
                 <h1 class="logo">Valerianich</h1>
 
-                <button type="button" class="logout-button" id="logout-button">
+                <button
+                    type="button"
+                    class="logout-button"
+                    id="logout-button"
+                >
                     Выйти
                 </button>
             </header>
 
-            <section class="conversation-list">
-            </section>
+            <nav
+                class="conversation-list"
+                aria-label="Список диалогов"
+            ></nav>
 
         </aside>
 
-
-        <section class="chat">
+        <section class="chat" aria-label="Личный чат">
 
             <header class="chat-header">
-                <div class="avatar" id="chat-avatar"></div>
+                <div
+                    class="avatar"
+                    id="chat-avatar"
+                    aria-hidden="true"
+                ></div>
 
                 <div class="chat-user-info">
                     <h2 id="chat-user-name">Загрузка...</h2>
-                    <span id="chat-user-status"></span>
+
+                    <span
+                        id="chat-user-status"
+                        aria-live="polite"
+                    ></span>
                 </div>
             </header>
 
-            <div class="messages"></div>
+            <div
+                class="messages"
+                role="log"
+                aria-label="История сообщений"
+                aria-relevant="additions"
+            ></div>
 
             <form class="message-form" id="message-form">
-                <input type="text" id="message-input" placeholder="Написать сообщение..." autocomplete="off"
-                    maxlength="10000" required>
 
-                <button type="submit">Отправить</button>
+                <input
+                    type="text"
+                    id="message-input"
+                    name="message"
+                    placeholder="Написать сообщение..."
+                    aria-label="Текст сообщения"
+                    autocomplete="off"
+                    maxlength="10000"
+                    required
+                >
+
+                <button type="submit">
+                    Отправить
+                </button>
+
             </form>
 
         </section>
 
     </main>
+
 </body>
 
 </html>

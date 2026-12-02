@@ -7,11 +7,16 @@
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     color: #1f2937;
     background: #f5f7fb;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 body {
     min-width: 320px;
     min-height: 100vh;
+    min-height: 100svh;
     margin: 0;
 }
 
@@ -20,6 +25,7 @@ body {
     align-items: center;
     justify-content: center;
     min-height: 100vh;
+    min-height: 100svh;
     padding: 24px;
 }
 
@@ -80,7 +86,7 @@ body {
     color: #1f2937;
     font: inherit;
     font-size: 14px;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .form-group input::placeholder {
@@ -103,20 +109,25 @@ body {
     font-size: 15px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 0.2s, transform 0.2s;
+    transition: background-color 0.2s ease, transform 0.2s ease;
 }
 
-.login-button:hover {
+.login-button:hover:not(:disabled) {
     background: #1d4ed8;
 }
 
-.login-button:active {
+.login-button:active:not(:disabled) {
     transform: scale(0.99);
 }
 
 .login-button:focus-visible {
     outline: 3px solid rgba(37, 99, 235, 0.3);
     outline-offset: 3px;
+}
+
+.login-button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
 }
 
 @media (max-width: 480px) {

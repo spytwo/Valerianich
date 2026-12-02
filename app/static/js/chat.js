@@ -1,3 +1,4 @@
+
 let currentUser = null;
 let otherUser = null;
 let socket = null;
@@ -5,17 +6,44 @@ let socket = null;
 let reconnectTimer = null;
 let reconnectDelay = 1000;
 
+const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
 
 const messageForm = document.querySelector("#message-form");
 const messageInput = document.querySelector("#message-input");
 const messagesContainer = document.querySelector(".messages");
 const logoutButton = document.querySelector("#logout-button");
+
 const chatAvatar = document.querySelector("#chat-avatar");
 const chatUserName = document.querySelector("#chat-user-name");
 const chatUserStatus = document.querySelector("#chat-user-status");
 
 const conversationList = document.querySelector(".conversation-list");
+
+
+function createMessageElement(messageData) {
+    const message = document.createElement("div");
+
+    const messageType =
+        messageData.sender_id === currentUser.id ? "sent" : "received";
+
+    message.classList.add("message", messageType);
+
+    const messageText = document.createElement("p");
+    messageText.textContent = messageData.text;
+
+    const messageTime = document.createElement("time");
+    messageTime.textContent = new Date(
+        messageData.created_at,
+    ).toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+
+    message.append(messageText, messageTime);
+
+    return message;
+}
 
 
 function renderConversation() {
@@ -56,6 +84,7 @@ function renderConversation() {
     chatUserStatus.textContent = "";
 }
 
+
 function updateConversationPreview(messages) {
     const lastMessage = messages.at(-1);
 
@@ -87,26 +116,10 @@ function updateConversationPreview(messages) {
     });
 }
 
+
 function renderNewMessage(messageData) {
-    const message = document.createElement("div");
+    const message = createMessageElement(messageData);
 
-    const messageType =
-        messageData.sender_id === currentUser.id ? "sent" : "received";
-
-    message.classList.add("message", messageType);
-
-    const messageText = document.createElement("p");
-    messageText.textContent = messageData.text;
-
-    const messageTime = document.createElement("time");
-    messageTime.textContent = new Date(
-        messageData.created_at,
-    ).toLocaleTimeString("ru-RU", {
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-
-    message.append(messageText, messageTime);
     messagesContainer.append(message);
 
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
@@ -114,39 +127,31 @@ function renderNewMessage(messageData) {
     updateConversationPreview([messageData]);
 }
 
+
 function renderMessages(messages) {
     messagesContainer.replaceChildren();
 
+    const fragment = document.createDocumentFragment();
+
     messages.forEach((messageData) => {
-        const message = document.createElement("div");
-
-        const messageType =
-            messageData.sender_id === currentUser.id ? "sent" : "received";
-
-        message.classList.add("message", messageType);
-
-        const messageText = document.createElement("p");
-        messageText.textContent = messageData.text;
-
-        const messageTime = document.createElement("time");
-        messageTime.textContent = new Date(
-            messageData.created_at,
-        ).toLocaleTimeString("ru-RU", {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-
-        message.append(messageText, messageTime);
-        messagesContainer.append(message);
+        fragment.append(createMessageElement(messageData));
     });
+
+    messagesContainer.append(fragment);
 
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
 
     updateConversationPreview(messages);
 }
 
+
 async function loadMessages() {
     const response = await fetch("/api/messages/");
+
+    if (response.status === 401) {
+        window.location.href = "/";
+        return;
+    }
 
     if (!response.ok) {
         throw new Error("Failed to load messages");
@@ -154,8 +159,13 @@ async function loadMessages() {
 
     const messages = await response.json();
 
+    if (!Array.isArray(messages)) {
+        throw new Error("Invalid messages response");
+    }
+
     renderMessages(messages);
 }
+
 
 function scheduleReconnect() {
     if (reconnectTimer !== null) {
@@ -173,7 +183,18 @@ function scheduleReconnect() {
     );
 }
 
+
 function connectWebSocket() {
+    if (
+        socket &&
+        (
+            socket.readyState === WebSocket.CONNECTING ||
+            socket.readyState === WebSocket.OPEN
+        )
+    ) {
+        return;
+    }
+
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
     socket = new WebSocket(
@@ -183,7 +204,7 @@ function connectWebSocket() {
     socket.onopen = () => {
         console.log("WebSocket connected");
 
-        reconnectDelay = 1000;
+        reconnectDelay = INITIAL_RECONNECT_DELAY;
 
         if (reconnectTimer !== null) {
             clearTimeout(reconnectTimer);
@@ -192,18 +213,38 @@ function connectWebSocket() {
     };
 
     socket.onmessage = (event) => {
-        const messageData = JSON.parse(event.data);
+        try {
+            const messageData = JSON.parse(event.data);
 
-        if (messageData.type === "error") {
-            console.error("WebSocket error:", messageData.detail);
+            if (messageData.type === "error") {
+                console.error("WebSocket error:", messageData.detail);
+                return;
+            }
+
+            if (
+                typeof messageData.id !== "number" ||
+                typeof messageData.sender_id !== "number" ||
+                typeof messageData.text !== "string" ||
+                typeof messageData.created_at !== "string"
+            ) {
+                console.error("Invalid WebSocket message:", messageData);
+                return;
+            }
+
+            renderNewMessage(messageData);
+        } catch (error) {
+            console.error("Failed to process WebSocket message:", error);
+        }
+    };
+
+    socket.onclose = (event) => {
+        console.log("WebSocket disconnected:", event.code);
+
+        if (event.code === 1008) {
+            window.location.href = "/";
             return;
         }
 
-        renderNewMessage(messageData);
-    };
-
-    socket.onclose = () => {
-        console.log("WebSocket disconnected. Reconnecting...");
         scheduleReconnect();
     };
 
@@ -211,6 +252,7 @@ function connectWebSocket() {
         console.error("WebSocket connection error:", error);
     };
 }
+
 
 async function loadCurrentUser() {
     try {
@@ -225,15 +267,22 @@ async function loadCurrentUser() {
 
         await loadOtherUser();
         await loadMessages();
+
         connectWebSocket();
     } catch (error) {
         console.error("Application loading error:", error);
-        alert("Unable to load the chat");
+        alert("Не удалось загрузить чат");
     }
 }
 
+
 async function loadOtherUser() {
     const response = await fetch("/api/users/");
+
+    if (response.status === 401) {
+        window.location.href = "/";
+        return;
+    }
 
     if (!response.ok) {
         throw new Error("Failed to load users");
@@ -250,6 +299,7 @@ async function loadOtherUser() {
     renderConversation();
 }
 
+
 messageForm.addEventListener("submit", (event) => {
     event.preventDefault();
 
@@ -260,7 +310,7 @@ messageForm.addEventListener("submit", (event) => {
     }
 
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-        alert("Connection to server is not ready");
+        alert("Соединение с сервером ещё не установлено");
         return;
     }
 
@@ -268,6 +318,7 @@ messageForm.addEventListener("submit", (event) => {
 
     messageInput.value = "";
 });
+
 
 logoutButton.addEventListener("click", async () => {
     try {
@@ -279,11 +330,23 @@ logoutButton.addEventListener("click", async () => {
             throw new Error("Logout failed");
         }
 
+        if (reconnectTimer !== null) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+
+        if (socket) {
+            socket.onclose = null;
+            socket.close();
+            socket = null;
+        }
+
         window.location.href = "/";
     } catch (error) {
         console.error("Logout error:", error);
-        alert("Unable to log out");
+        alert("Не удалось выйти из аккаунта");
     }
 });
+
 
 loadCurrentUser();

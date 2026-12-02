@@ -1,4 +1,4 @@
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 
 class ConnectionManager:
@@ -8,10 +8,7 @@ class ConnectionManager:
     async def connect(self, user_id: int, websocket: WebSocket):
         await websocket.accept()
 
-        if user_id not in self.active_connections:
-            self.active_connections[user_id] = set()
-
-        self.active_connections[user_id].add(websocket)
+        self.active_connections.setdefault(user_id, set()).add(websocket)
 
     def disconnect(self, user_id: int, websocket: WebSocket):
         connections = self.active_connections.get(user_id)
@@ -25,10 +22,16 @@ class ConnectionManager:
             del self.active_connections[user_id]
 
     async def send_personal_message(self, message: dict, user_id: int):
-        connections = self.active_connections.get(user_id, set())
+        connections = self.active_connections.get(user_id)
+
+        if not connections:
+            return
 
         for websocket in connections.copy():
-            await websocket.send_json(message)
+            try:
+                await websocket.send_json(message)
+            except (WebSocketDisconnect, RuntimeError):
+                self.disconnect(user_id, websocket)
 
 
 manager = ConnectionManager()
