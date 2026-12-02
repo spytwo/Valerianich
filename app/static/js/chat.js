@@ -4,7 +4,7 @@ let otherUser = null;
 const messageForm = document.querySelector("#message-form");
 const messageInput = document.querySelector("#message-input");
 const messagesContainer = document.querySelector(".messages");
-
+const logoutButton = document.querySelector("#logout-button");
 const chatAvatar = document.querySelector("#chat-avatar");
 const chatUserName = document.querySelector("#chat-user-name");
 const chatUserStatus = document.querySelector("#chat-user-status");
@@ -200,6 +200,22 @@ messageForm.addEventListener("submit", async (event) => {
     }
 });
 
+logoutButton.addEventListener("click", async () => {
+    try {
+        const response = await fetch("/api/auth/logout", {
+            method: "POST",
+        });
+
+        if (!response.ok) {
+            throw new Error("Logout failed");
+        }
+
+        window.location.href = "/";
+    } catch (error) {
+        console.error("Logout error:", error);
+        alert("Unable to log out");
+    }
+});
 
 loadCurrentUser();
 

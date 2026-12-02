@@ -49,6 +49,22 @@ button {
     padding: 24px 20px 18px;
 }
 
+.logout-button {
+    padding: 7px 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #64748b;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.logout-button:hover {
+    background: #f1f5f9;
+    color: #1f2937;
+}
+
 .logo {
     margin: 0;
     color: #2563eb;
