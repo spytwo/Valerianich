@@ -1,0 +1,89 @@
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from app.api.connection_manager import manager
+from app.api.dependencies import DatabaseSession
+from app.models.conversation_member import ConversationMember
+from app.models.message import Message
+from app.models.user import User
+from app.schemas.message import MessageCreate, MessageRead
+
+router = APIRouter(tags=["websocket"])
+
+
+@router.websocket("/ws")
+async def websocket_endpoint(
+    websocket: WebSocket,
+    db: DatabaseSession,
+):
+    cookie_session = websocket.scope.get("session", {})
+    user_id = cookie_session.get("user_id")
+
+    if user_id is None:
+        await websocket.close(code=1008)
+        return
+
+    user = await db.get(User, user_id)
+
+    if user is None or not user.is_active:
+        await websocket.close(code=1008)
+        return
+
+    await manager.connect(user.id, websocket)
+
+    try:
+        statement = select(ConversationMember.conversation_id).where(
+            ConversationMember.user_id == user.id
+        )
+
+        conversation_id = await db.scalar(statement)
+
+        if conversation_id is None:
+            await websocket.close(code=1008)
+            return
+
+        statement = select(ConversationMember.user_id).where(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id != user.id,
+        )
+
+        other_user_id = await db.scalar(statement)
+
+        if other_user_id is None:
+            await websocket.close(code=1008)
+            return
+
+        while True:
+            try:
+                payload = MessageCreate.model_validate(await websocket.receive_json())
+            except ValidationError:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "detail": "Invalid message",
+                    }
+                )
+                continue
+
+            print(f"WebSocket received from user {user.id}: {payload.text}")
+            message = Message(
+                conversation_id=conversation_id,
+                sender_id=user.id,
+                text=payload.text,
+            )
+
+            db.add(message)
+
+            await db.commit()
+            await db.refresh(message)
+
+            message_data = MessageRead.model_validate(message).model_dump(mode="json")
+            await manager.send_personal_message(message_data, other_user_id)
+            await manager.send_personal_message(message_data, user.id)
+
+    except WebSocketDisconnect:
+        print(f"WebSocket disconnected: user {user.id}")
+
+    finally:
+        manager.disconnect(user.id, websocket)

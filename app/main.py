@@ -9,6 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.api.auth import router as auth_router
 from app.api.messages import router as messages_router
 from app.api.users import router as users_router
+from app.api.websocket import router as websocket_router
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -30,6 +31,7 @@ app.add_middleware(
 app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(messages_router)
+app.include_router(websocket_router)
 
 app.mount(
     "/static",

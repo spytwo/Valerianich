@@ -1,5 +1,11 @@
 let currentUser = null;
 let otherUser = null;
+let socket = null;
+
+let reconnectTimer = null;
+let reconnectDelay = 1000;
+
+const MAX_RECONNECT_DELAY = 30000;
 
 const messageForm = document.querySelector("#message-form");
 const messageInput = document.querySelector("#message-input");
@@ -50,7 +56,6 @@ function renderConversation() {
     chatUserStatus.textContent = "";
 }
 
-
 function updateConversationPreview(messages) {
     const lastMessage = messages.at(-1);
 
@@ -82,6 +87,32 @@ function updateConversationPreview(messages) {
     });
 }
 
+function renderNewMessage(messageData) {
+    const message = document.createElement("div");
+
+    const messageType =
+        messageData.sender_id === currentUser.id ? "sent" : "received";
+
+    message.classList.add("message", messageType);
+
+    const messageText = document.createElement("p");
+    messageText.textContent = messageData.text;
+
+    const messageTime = document.createElement("time");
+    messageTime.textContent = new Date(
+        messageData.created_at,
+    ).toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+
+    message.append(messageText, messageTime);
+    messagesContainer.append(message);
+
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+    updateConversationPreview([messageData]);
+}
 
 function renderMessages(messages) {
     messagesContainer.replaceChildren();
@@ -114,7 +145,6 @@ function renderMessages(messages) {
     updateConversationPreview(messages);
 }
 
-
 async function loadMessages() {
     const response = await fetch("/api/messages/");
 
@@ -127,6 +157,60 @@ async function loadMessages() {
     renderMessages(messages);
 }
 
+function scheduleReconnect() {
+    if (reconnectTimer !== null) {
+        return;
+    }
+
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectWebSocket();
+    }, reconnectDelay);
+
+    reconnectDelay = Math.min(
+        reconnectDelay * 2,
+        MAX_RECONNECT_DELAY,
+    );
+}
+
+function connectWebSocket() {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+
+    socket = new WebSocket(
+        `${protocol}//${window.location.host}/ws`,
+    );
+
+    socket.onopen = () => {
+        console.log("WebSocket connected");
+
+        reconnectDelay = 1000;
+
+        if (reconnectTimer !== null) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+    };
+
+    socket.onmessage = (event) => {
+        const messageData = JSON.parse(event.data);
+
+        if (messageData.type === "error") {
+            console.error("WebSocket error:", messageData.detail);
+            return;
+        }
+
+        renderNewMessage(messageData);
+    };
+
+    socket.onclose = () => {
+        console.log("WebSocket disconnected. Reconnecting...");
+        scheduleReconnect();
+    };
+
+    socket.onerror = (error) => {
+        console.error("WebSocket connection error:", error);
+    };
+}
 
 async function loadCurrentUser() {
     try {
@@ -141,12 +225,12 @@ async function loadCurrentUser() {
 
         await loadOtherUser();
         await loadMessages();
+        connectWebSocket();
     } catch (error) {
         console.error("Application loading error:", error);
         alert("Unable to load the chat");
     }
 }
-
 
 async function loadOtherUser() {
     const response = await fetch("/api/users/");
@@ -166,8 +250,7 @@ async function loadOtherUser() {
     renderConversation();
 }
 
-
-messageForm.addEventListener("submit", async (event) => {
+messageForm.addEventListener("submit", (event) => {
     event.preventDefault();
 
     const text = messageInput.value.trim();
@@ -176,28 +259,14 @@ messageForm.addEventListener("submit", async (event) => {
         return;
     }
 
-    try {
-        const response = await fetch("/api/messages/", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ text }),
-        });
-
-        if (!response.ok) {
-            throw new Error("Failed to send message");
-        }
-
-        await response.json();
-
-        messageInput.value = "";
-
-        await loadMessages();
-    } catch (error) {
-        console.error("Message sending error:", error);
-        alert("Unable to send message");
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+        alert("Connection to server is not ready");
+        return;
     }
+
+    socket.send(JSON.stringify({ text }));
+
+    messageInput.value = "";
 });
 
 logoutButton.addEventListener("click", async () => {
@@ -218,15 +287,3 @@ logoutButton.addEventListener("click", async () => {
 });
 
 loadCurrentUser();
-
-setInterval(async () => {
-    if (!currentUser) {
-        return;
-    }
-
-    try {
-        await loadMessages();
-    } catch (error) {
-        console.error("Messages polling error:", error);
-    }
-}, 3000);
