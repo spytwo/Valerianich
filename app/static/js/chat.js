@@ -9,6 +9,34 @@ let reconnectDelay = 1000;
 const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
 
+function getMessageDateKey(dateString) {
+    const date = new Date(dateString);
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+
+function createDateSeparator(dateString) {
+    const separator = document.createElement("div");
+    separator.classList.add("date-separator");
+
+    const label = document.createElement("span");
+
+    label.textContent = new Date(dateString).toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+    });
+
+    separator.append(label);
+
+    return separator;
+}
+
 const messageForm = document.querySelector("#message-form");
 const messageInput = document.querySelector("#message-input");
 const messagesContainer = document.querySelector(".messages");
@@ -28,6 +56,7 @@ function createMessageElement(messageData) {
         messageData.sender_id === currentUser.id ? "sent" : "received";
 
     message.classList.add("message", messageType);
+    message.dataset.date = getMessageDateKey(messageData.created_at);
 
     const messageText = document.createElement("p");
     messageText.textContent = messageData.text;
@@ -118,6 +147,15 @@ function updateConversationPreview(messages) {
 
 
 function renderNewMessage(messageData) {
+    const currentDate = getMessageDateKey(messageData.created_at);
+    const lastElement = messagesContainer.lastElementChild;
+
+    if (!lastElement || lastElement.dataset.date !== currentDate) {
+        messagesContainer.append(
+            createDateSeparator(messageData.created_at),
+        );
+    }
+
     const message = createMessageElement(messageData);
 
     messagesContainer.append(message);
@@ -133,7 +171,16 @@ function renderMessages(messages) {
 
     const fragment = document.createDocumentFragment();
 
+    let previousDate = null;
+
     messages.forEach((messageData) => {
+        const currentDate = getMessageDateKey(messageData.created_at);
+
+        if (currentDate !== previousDate) {
+            fragment.append(createDateSeparator(messageData.created_at));
+            previousDate = currentDate;
+        }
+
         fragment.append(createMessageElement(messageData));
     });
 
