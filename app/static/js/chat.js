@@ -1,6 +1,7 @@
 
 let currentUser = null;
-let otherUser = null;
+let conversations = [];
+let currentConversation = null;
 let socket = null;
 
 let reconnectTimer = null;
@@ -8,6 +9,7 @@ let reconnectDelay = 1000;
 
 const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
+
 
 function getMessageDateKey(dateString) {
     const date = new Date(dateString);
@@ -75,65 +77,111 @@ function createMessageElement(messageData) {
 }
 
 
-function renderConversation() {
+function renderConversations() {
     conversationList.replaceChildren();
 
-    const item = document.createElement("button");
-    item.classList.add("conversation-item", "active");
-    item.type = "button";
+    conversations.forEach((conversation) => {
+        const user = conversation.other_user;
 
-    const avatar = document.createElement("div");
-    avatar.classList.add("avatar");
-    avatar.textContent = otherUser.display_name.charAt(0).toUpperCase();
+        const item = document.createElement("button");
+        item.classList.add("conversation-item");
+        item.type = "button";
+        item.dataset.conversationId = conversation.id;
 
-    const info = document.createElement("div");
-    info.classList.add("conversation-info");
+        if (currentConversation?.id === conversation.id) {
+            item.classList.add("active");
+        }
 
-    const top = document.createElement("div");
-    top.classList.add("conversation-top");
+        const avatar = document.createElement("div");
+        avatar.classList.add("avatar");
+        avatar.textContent = user.display_name.charAt(0).toUpperCase();
 
-    const name = document.createElement("span");
-    name.classList.add("conversation-name");
-    name.textContent = otherUser.display_name;
+        const info = document.createElement("div");
+        info.classList.add("conversation-info");
 
-    const time = document.createElement("time");
+        const top = document.createElement("div");
+        top.classList.add("conversation-top");
 
-    const lastMessage = document.createElement("p");
-    lastMessage.classList.add("last-message");
-    lastMessage.textContent = "Нет сообщений";
+        const name = document.createElement("span");
+        name.classList.add("conversation-name");
+        name.textContent = user.display_name;
 
-    top.append(name, time);
-    info.append(top, lastMessage);
-    item.append(avatar, info);
+        const time = document.createElement("time");
 
-    conversationList.append(item);
 
-    chatAvatar.textContent = avatar.textContent;
-    chatUserName.textContent = otherUser.display_name;
-    chatUserStatus.textContent = "";
+        const lastMessage = document.createElement("p");
+        lastMessage.classList.add("last-message");
+
+        const message = conversation.last_message;
+
+        if (message) {
+            const sender =
+                message.sender_id === currentUser.id
+                    ? "Вы"
+                    : user.display_name;
+
+            lastMessage.textContent = `${sender}: ${message.text}`;
+
+            time.textContent = new Date(
+                message.created_at,
+            ).toLocaleTimeString("ru-RU", {
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+        } else {
+            lastMessage.textContent = "Нет сообщений";
+            time.textContent = "";
+        }
+
+        top.append(name, time);
+        info.append(top, lastMessage);
+        item.append(avatar, info);
+
+        item.addEventListener("click", () => {
+            selectConversation(conversation.id);
+        });
+
+        conversationList.append(item);
+    });
+
+    if (currentConversation) {
+        chatAvatar.textContent =
+            currentConversation.other_user.display_name
+                .charAt(0)
+                .toUpperCase();
+
+        chatUserName.textContent =
+            currentConversation.other_user.display_name;
+
+        chatUserStatus.textContent = "";
+    }
 }
 
 
+
 function updateConversationPreview(messages) {
+    if (!currentConversation || messages.length === 0) {
+        return;
+    }
+
+    const conversationItem = conversationList.querySelector(
+        `[data-conversation-id="${currentConversation.id}"]`,
+    );
+
+    if (!conversationItem) {
+        return;
+    }
+
     const lastMessage = messages.at(-1);
+    currentConversation.last_message = lastMessage;
 
-    const preview = conversationList.querySelector(".last-message");
-    const time = conversationList.querySelector(".conversation-top time");
-
-    if (!preview || !time) {
-        return;
-    }
-
-    if (!lastMessage) {
-        preview.textContent = "Нет сообщений";
-        time.textContent = "";
-        return;
-    }
+    const preview = conversationItem.querySelector(".last-message");
+    const time = conversationItem.querySelector(".conversation-top time");
 
     const sender =
         lastMessage.sender_id === currentUser.id
             ? "Вы"
-            : otherUser.display_name;
+            : currentConversation.other_user.display_name;
 
     preview.textContent = `${sender}: ${lastMessage.text}`;
 
@@ -192,8 +240,14 @@ function renderMessages(messages) {
 }
 
 
-async function loadMessages() {
-    const response = await fetch("/api/messages/");
+async function loadMessages(conversationId) {
+    if (conversationId === undefined || conversationId === null) {
+        return;
+    }
+
+    const response = await fetch(
+        `/api/conversations/${conversationId}/messages`,
+    );
 
     if (response.status === 401) {
         window.location.href = "/";
@@ -210,9 +264,57 @@ async function loadMessages() {
         throw new Error("Invalid messages response");
     }
 
+    if (currentConversation?.id !== conversationId) {
+        return;
+    }
+
     renderMessages(messages);
 }
 
+async function selectConversation(conversationId) {
+    const conversation = conversations.find(
+        (item) => item.id === conversationId,
+    );
+
+    if (!conversation) {
+        return;
+    }
+
+    if (currentConversation?.id === conversationId) {
+        return;
+    }
+
+    currentConversation = conversation;
+
+    if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+
+    if (socket) {
+        socket.onclose = null;
+        socket.close();
+        socket = null;
+    }
+
+    reconnectDelay = INITIAL_RECONNECT_DELAY;
+
+    messagesContainer.replaceChildren();
+    renderConversations();
+
+    try {
+        await loadMessages(conversationId);
+
+        if (currentConversation.id !== conversationId) {
+            return;
+        }
+
+        connectWebSocket();
+    } catch (error) {
+        console.error("Conversation loading error:", error);
+        alert("Не удалось загрузить диалог");
+    }
+}
 
 function scheduleReconnect() {
     if (reconnectTimer !== null) {
@@ -231,7 +333,12 @@ function scheduleReconnect() {
 }
 
 
+
 function connectWebSocket() {
+    if (!currentConversation) {
+        return;
+    }
+
     if (
         socket &&
         (
@@ -244,12 +351,16 @@ function connectWebSocket() {
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
+    const conversationId = currentConversation.id;
+
     socket = new WebSocket(
-        `${protocol}//${window.location.host}/ws`,
+        `${protocol}//${window.location.host}/ws/${conversationId}`,
     );
 
     socket.onopen = () => {
-        console.log("WebSocket connected");
+        console.log(
+            `WebSocket connected: conversation_id=${conversationId}`,
+        );
 
         reconnectDelay = INITIAL_RECONNECT_DELAY;
 
@@ -278,6 +389,10 @@ function connectWebSocket() {
                 return;
             }
 
+            if (currentConversation?.id !== conversationId) {
+                return;
+            }
+
             renderNewMessage(messageData);
         } catch (error) {
             console.error("Failed to process WebSocket message:", error);
@@ -285,14 +400,18 @@ function connectWebSocket() {
     };
 
     socket.onclose = (event) => {
-        console.log("WebSocket disconnected:", event.code);
+        console.log(
+            `WebSocket disconnected: conversation_id=${conversationId}, code=${event.code}`,
+        );
 
         if (event.code === 1008) {
             window.location.href = "/";
             return;
         }
 
-        scheduleReconnect();
+        if (currentConversation?.id === conversationId) {
+            scheduleReconnect();
+        }
     };
 
     socket.onerror = (error) => {
@@ -312,10 +431,7 @@ async function loadCurrentUser() {
 
         currentUser = await response.json();
 
-        await loadOtherUser();
-        await loadMessages();
-
-        connectWebSocket();
+        await loadConversations();
     } catch (error) {
         console.error("Application loading error:", error);
         alert("Не удалось загрузить чат");
@@ -323,8 +439,8 @@ async function loadCurrentUser() {
 }
 
 
-async function loadOtherUser() {
-    const response = await fetch("/api/users/");
+async function loadConversations() {
+    const response = await fetch("/api/conversations/");
 
     if (response.status === 401) {
         window.location.href = "/";
@@ -332,18 +448,31 @@ async function loadOtherUser() {
     }
 
     if (!response.ok) {
-        throw new Error("Failed to load users");
+        throw new Error("Failed to load conversations");
     }
 
-    const users = await response.json();
+    conversations = await response.json();
 
-    otherUser = users.find((user) => user.id !== currentUser.id);
-
-    if (!otherUser) {
-        throw new Error("Conversation partner not found");
+    if (!Array.isArray(conversations)) {
+        throw new Error("Invalid conversations response");
     }
 
-    renderConversation();
+    if (conversations.length === 0) {
+        currentConversation = null;
+
+        conversationList.replaceChildren();
+        messagesContainer.replaceChildren();
+
+        chatAvatar.textContent = "";
+        chatUserName.textContent = "Нет диалогов";
+        chatUserStatus.textContent = "";
+
+        return;
+    }
+
+    renderConversations();
+
+    await selectConversation(conversations[0].id);
 }
 
 

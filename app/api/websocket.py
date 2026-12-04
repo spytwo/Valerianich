@@ -16,9 +16,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["websocket"])
 
 
-@router.websocket("/ws")
+@router.websocket("/ws/{conversation_id}")
 async def websocket_endpoint(
     websocket: WebSocket,
+    conversation_id: int,
     db: DatabaseSession,
 ):
     cookie_session = websocket.scope.get("session", {})
@@ -34,13 +35,14 @@ async def websocket_endpoint(
         await websocket.close(code=1008)
         return
 
-    statement = select(ConversationMember.conversation_id).where(
-        ConversationMember.user_id == user.id
+    statement = select(ConversationMember.id).where(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user.id,
     )
 
-    conversation_id = await db.scalar(statement)
+    membership = await db.scalar(statement)
 
-    if conversation_id is None:
+    if membership is None:
         await websocket.close(code=1008)
         return
 
@@ -55,9 +57,13 @@ async def websocket_endpoint(
         await websocket.close(code=1008)
         return
 
-    await manager.connect(user.id, websocket)
+    await manager.connect(conversation_id, user.id, websocket)
 
-    logger.info("WebSocket connected: user_id=%s", user.id)
+    logger.info(
+        "WebSocket connected: user_id=%s, conversation_id=%s",
+        user.id,
+        conversation_id,
+    )
 
     try:
         while True:
@@ -86,11 +92,23 @@ async def websocket_endpoint(
 
             message_data = MessageRead.model_validate(message).model_dump(mode="json")
 
-            await manager.send_personal_message(message_data, other_user_id)
-            await manager.send_personal_message(message_data, user.id)
+            await manager.send_personal_message(
+                message_data,
+                conversation_id,
+                other_user_id,
+            )
+            await manager.send_personal_message(
+                message_data,
+                conversation_id,
+                user.id,
+            )
 
     except WebSocketDisconnect:
-        logger.info("WebSocket disconnected: user_id=%s", user.id)
+        logger.info(
+            "WebSocket disconnected: user_id=%s, conversation_id=%s",
+            user.id,
+            conversation_id,
+        )
 
     finally:
-        manager.disconnect(user.id, websocket)
+        manager.disconnect(conversation_id, user.id, websocket)

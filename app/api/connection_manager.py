@@ -3,15 +3,31 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 class ConnectionManager:
     def __init__(self):
-        self.active_connections: dict[int, set[WebSocket]] = {}
+        self.active_connections: dict[
+            tuple[int, int],
+            set[WebSocket],
+        ] = {}
 
-    async def connect(self, user_id: int, websocket: WebSocket):
+    async def connect(
+        self,
+        conversation_id: int,
+        user_id: int,
+        websocket: WebSocket,
+    ):
         await websocket.accept()
 
-        self.active_connections.setdefault(user_id, set()).add(websocket)
+        key = (conversation_id, user_id)
 
-    def disconnect(self, user_id: int, websocket: WebSocket):
-        connections = self.active_connections.get(user_id)
+        self.active_connections.setdefault(key, set()).add(websocket)
+
+    def disconnect(
+        self,
+        conversation_id: int,
+        user_id: int,
+        websocket: WebSocket,
+    ):
+        key = (conversation_id, user_id)
+        connections = self.active_connections.get(key)
 
         if connections is None:
             return
@@ -19,10 +35,16 @@ class ConnectionManager:
         connections.discard(websocket)
 
         if not connections:
-            del self.active_connections[user_id]
+            del self.active_connections[key]
 
-    async def send_personal_message(self, message: dict, user_id: int):
-        connections = self.active_connections.get(user_id)
+    async def send_personal_message(
+        self,
+        message: dict,
+        conversation_id: int,
+        user_id: int,
+    ):
+        key = (conversation_id, user_id)
+        connections = self.active_connections.get(key)
 
         if not connections:
             return
@@ -31,7 +53,11 @@ class ConnectionManager:
             try:
                 await websocket.send_json(message)
             except (WebSocketDisconnect, RuntimeError):
-                self.disconnect(user_id, websocket)
+                self.disconnect(
+                    conversation_id,
+                    user_id,
+                    websocket,
+                )
 
 
 manager = ConnectionManager()
