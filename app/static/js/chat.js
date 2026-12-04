@@ -1,4 +1,3 @@
-
 let currentUser = null;
 let conversations = [];
 let currentConversation = null;
@@ -10,6 +9,18 @@ let reconnectDelay = 1000;
 const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
 
+const messageForm = document.querySelector("#message-form");
+const messageInput = document.querySelector("#message-input");
+const messagesContainer = document.querySelector(".messages");
+const logoutButton = document.querySelector("#logout-button");
+
+const chatAvatar = document.querySelector("#chat-avatar");
+const chatUserName = document.querySelector("#chat-user-name");
+const chatUserStatus = document.querySelector("#chat-user-status");
+
+const conversationList = document.querySelector(".conversation-list");
+const messenger = document.querySelector(".messenger");
+const backButton = document.querySelector("#back-button");
 
 function getMessageDateKey(dateString) {
     const date = new Date(dateString);
@@ -20,7 +31,6 @@ function getMessageDateKey(dateString) {
 
     return `${year}-${month}-${day}`;
 }
-
 
 function createDateSeparator(dateString) {
     const separator = document.createElement("div");
@@ -38,18 +48,6 @@ function createDateSeparator(dateString) {
 
     return separator;
 }
-
-const messageForm = document.querySelector("#message-form");
-const messageInput = document.querySelector("#message-input");
-const messagesContainer = document.querySelector(".messages");
-const logoutButton = document.querySelector("#logout-button");
-
-const chatAvatar = document.querySelector("#chat-avatar");
-const chatUserName = document.querySelector("#chat-user-name");
-const chatUserStatus = document.querySelector("#chat-user-status");
-
-const conversationList = document.querySelector(".conversation-list");
-
 
 function createMessageElement(messageData) {
     const message = document.createElement("div");
@@ -75,7 +73,6 @@ function createMessageElement(messageData) {
 
     return message;
 }
-
 
 function renderConversations() {
     conversationList.replaceChildren();
@@ -107,7 +104,6 @@ function renderConversations() {
         name.textContent = user.display_name;
 
         const time = document.createElement("time");
-
 
         const lastMessage = document.createElement("p");
         lastMessage.classList.add("last-message");
@@ -157,8 +153,6 @@ function renderConversations() {
     }
 }
 
-
-
 function updateConversationPreview(messages) {
     if (!currentConversation || messages.length === 0) {
         return;
@@ -193,7 +187,6 @@ function updateConversationPreview(messages) {
     });
 }
 
-
 function renderNewMessage(messageData) {
     const currentDate = getMessageDateKey(messageData.created_at);
     const lastElement = messagesContainer.lastElementChild;
@@ -212,7 +205,6 @@ function renderNewMessage(messageData) {
 
     updateConversationPreview([messageData]);
 }
-
 
 function renderMessages(messages) {
     messagesContainer.replaceChildren();
@@ -238,7 +230,6 @@ function renderMessages(messages) {
 
     updateConversationPreview(messages);
 }
-
 
 async function loadMessages(conversationId) {
     if (conversationId === undefined || conversationId === null) {
@@ -281,10 +272,15 @@ async function selectConversation(conversationId) {
     }
 
     if (currentConversation?.id === conversationId) {
+        messenger.classList.remove("show-conversations");
+        messenger.classList.add("show-chat");
         return;
     }
 
     currentConversation = conversation;
+
+    messenger.classList.remove("show-conversations");
+    messenger.classList.add("show-chat");
 
     if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
@@ -332,8 +328,6 @@ function scheduleReconnect() {
     );
 }
 
-
-
 function connectWebSocket() {
     if (!currentConversation) {
         return;
@@ -350,7 +344,6 @@ function connectWebSocket() {
     }
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-
     const conversationId = currentConversation.id;
 
     socket = new WebSocket(
@@ -419,7 +412,6 @@ function connectWebSocket() {
     };
 }
 
-
 async function loadCurrentUser() {
     try {
         const response = await fetch("/api/auth/me");
@@ -437,7 +429,6 @@ async function loadCurrentUser() {
         alert("Не удалось загрузить чат");
     }
 }
-
 
 async function loadConversations() {
     const response = await fetch("/api/conversations/");
@@ -457,6 +448,9 @@ async function loadConversations() {
         throw new Error("Invalid conversations response");
     }
 
+    messenger.classList.add("show-conversations");
+    messenger.classList.remove("show-chat");
+
     if (conversations.length === 0) {
         currentConversation = null;
 
@@ -475,6 +469,10 @@ async function loadConversations() {
     await selectConversation(conversations[0].id);
 }
 
+backButton.addEventListener("click", () => {
+    messenger.classList.remove("show-chat");
+    messenger.classList.add("show-conversations");
+});
 
 messageForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -494,7 +492,6 @@ messageForm.addEventListener("submit", (event) => {
 
     messageInput.value = "";
 });
-
 
 logoutButton.addEventListener("click", async () => {
     try {
@@ -523,6 +520,5 @@ logoutButton.addEventListener("click", async () => {
         alert("Не удалось выйти из аккаунта");
     }
 });
-
 
 loadCurrentUser();
