@@ -1,0 +1,9 @@
+valerianich.mooo.com:8443 {
+    tls {
+        issuer acme {
+            disable_tlsalpn_challenge
+        }
+    }
+
+    reverse_proxy app:8000
+}
