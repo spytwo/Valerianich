@@ -4,18 +4,20 @@ Private messenger for personal communication between family members.
 
 Built with FastAPI, SQLAlchemy, SQLite, WebSockets, and vanilla JavaScript.
 
+## Requirements
+
+The following tools are required:
+
+- [Docker](https://docs.docker.com/get-docker/)
+- [Docker Compose](https://docs.docker.com/compose/)
+- [just](https://github.com/casey/just)
+
 ## Setup
 
 Start the application:
 
 ```bash
 just up
-```
-
-Create the database and apply migrations:
-
-```bash
-just migration
 ```
 
 ## User Management
